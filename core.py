@@ -9,9 +9,10 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-import joblib
 import numpy as np
 from sklearn.metrics import accuracy_score, balanced_accuracy_score, classification_report, confusion_matrix, f1_score
+
+from model_format import load_bundle
 
 LABELS = ("idle", "sandpaper", "cardboard")
 KEYS = dict(zip("hjk", LABELS))
@@ -37,9 +38,14 @@ def class_scores(probabilities, classes):
 
 def parse_line(line: str):
     """Return (sequence, device_us, w1, w2, w3); None for headers/debug."""
+    if len(line) > 4096:
+        return None
     if "W1:" in line:
         values = re.findall(r"\bW([123]):\s*(\d+)\b", line)
-        channels = {int(k): int(v) for k, v in values}
+        try:
+            channels = {int(k): int(v) for k, v in values}
+        except ValueError:
+            return None
         if set(channels) != {1, 2, 3}:
             return None
         result = (None, None, *(channels[i] for i in (1, 2, 3)))
@@ -312,19 +318,22 @@ def train(root):
 
 
 def load_latest(root):
-    lock_path = Path(root)/"permanent_model.json"
-    pointer = Path(root)/"latest_model.txt"
+    root = Path(root).resolve()
+    lock_path = root/"permanent_model.json"
+    pointer = root/"latest_model.txt"
     lock = json.loads(lock_path.read_text(encoding="utf-8")) if lock_path.exists() else None
     if lock is None and not pointer.exists():
         return None
-    # Only load locally generated joblib files; pickle-based models must be trusted.
-    path = ((Path(root)/lock["model_relative_path"]).resolve() if lock else
-            Path(pointer.read_text(encoding="utf-8").strip()).resolve())
-    if not path.is_relative_to((Path(root)/"models").resolve()):
+    model_path = Path(lock["model_relative_path"]) if lock else Path(
+        pointer.read_text(encoding="utf-8").strip())
+    path = (root/model_path if not model_path.is_absolute() else model_path).resolve()
+    if not path.is_relative_to((root/"models").resolve()):
         raise ValueError("Model must be inside this project's data/models directory")
+    if path.suffix.lower() != ".npz":
+        raise ValueError("Unsafe or legacy model format; only non-executable .npz models are supported")
     if lock and hashlib.sha256(path.read_bytes()).hexdigest() != lock["sha256"]:
         raise ValueError("Permanent model content changed; refusing to load it")
-    bundle = joblib.load(path)
+    bundle = load_bundle(path)
     if lock and bundle["model_id"] != lock["model_id"]:
         raise ValueError("Permanent model ID does not match the pinned version")
     if set(bundle["model"].classes_) != set(LABELS):

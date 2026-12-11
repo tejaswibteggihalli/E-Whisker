@@ -1,1 +1,1 @@
-models/464a0561ec1a48c5811fdcd420acf20e/forest.joblib
+models/464a0561ec1a48c5811fdcd420acf20e/forest.npz

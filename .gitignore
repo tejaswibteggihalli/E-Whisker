@@ -18,5 +18,5 @@ __pycache__/
 /data_idle_candidate_02/models/*
 !/data_idle_candidate_02/models/464a0561ec1a48c5811fdcd420acf20e/
 /data_idle_candidate_02/models/464a0561ec1a48c5811fdcd420acf20e/*
-!/data_idle_candidate_02/models/464a0561ec1a48c5811fdcd420acf20e/forest.joblib
+!/data_idle_candidate_02/models/464a0561ec1a48c5811fdcd420acf20e/forest.npz
 !/data_idle_candidate_02/models/464a0561ec1a48c5811fdcd420acf20e/validation.json

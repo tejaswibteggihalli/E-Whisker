@@ -105,6 +105,16 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual(core.parse_line("7,7000,100,200,300"), (7, 7000, 100, 200, 300))
         for text in ("booting", "W1:1 W2:2", "0,2,5000", "nan,2,3", "1,-1,2,3"):
             self.assertIsNone(core.parse_line(text))
+        self.assertIsNone(core.parse_line("W1:"+"7"*5000+" W2:100 W3:100"))
+
+    def test_legacy_pickle_model_is_never_loaded(self):
+        with tempfile.TemporaryDirectory() as folder:
+            model_path=Path(folder)/"models"/"legacy"/"forest.joblib"
+            model_path.parent.mkdir(parents=True)
+            model_path.write_bytes(b"not a safe model")
+            (Path(folder)/"latest_model.txt").write_text(str(model_path))
+            with self.assertRaisesRegex(ValueError,"non-executable"):
+                core.load_latest(folder)
 
     def test_feature_stability_and_dc_invariance(self):
         raw = np.array([r[-3:] for r in fixture("cardboard", 3)[:core.WINDOW]])
@@ -184,7 +194,19 @@ class WorkflowTests(unittest.TestCase):
             self.assertFalse(set(bundle["fitting_files"]) & set(bundle["validation_files"]))
             self.assertEqual(len(bundle["validation_files"]), 3)
             self.assertEqual(len(bundle["fitting_files"]), 12)
-            self.assertEqual(core.load_latest(folder)["model_id"], bundle["model_id"])
+            loaded=core.load_latest(folder)
+            self.assertEqual(loaded["model_id"], bundle["model_id"])
+            np.testing.assert_allclose(
+                loaded["model"].predict_proba(core.load_trial(core.recordings(folder,"train")[0])),
+                bundle["model"].predict_proba(core.load_trial(core.recordings(folder,"train")[0])),
+                rtol=1e-12,atol=1e-12)
+            self.assertFalse(Path((Path(folder)/"latest_model.txt").read_text()).is_absolute())
+            moved=Path(folder).with_name(Path(folder).name+"_moved")
+            Path(folder).rename(moved)
+            try:
+                self.assertEqual(core.load_latest(moved)["model_id"],bundle["model_id"])
+            finally:
+                moved.rename(Path(folder))
             self.assertEqual(bundle["class_multipliers"],{label:1 for label in core.LABELS})
             for c, label in enumerate(core.LABELS):
                 core.save_recording(folder, fixture(label, c*100+90), label, "test", "testing", "synthetic test fixture")
@@ -201,8 +223,8 @@ class WorkflowTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "changed"):
                 core.load_trial(meta)
             current = core.load_latest(folder)
-            model_path = Path((Path(folder)/"latest_model.txt").read_text())
-            lock = dict(model_id=current["model_id"], model_relative_path=str(model_path.relative_to(Path(folder).resolve())),
+            model_path = Path(folder)/Path((Path(folder)/"latest_model.txt").read_text())
+            lock = dict(model_id=current["model_id"], model_relative_path=model_path.relative_to(Path(folder).resolve()).as_posix(),
                         sha256=core.hashlib.sha256(model_path.read_bytes()).hexdigest())
             (Path(folder)/"permanent_model.json").write_text(json.dumps(lock))
             with self.assertRaisesRegex(ValueError, "Permanent model is locked"):

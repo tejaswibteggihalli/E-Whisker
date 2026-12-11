@@ -8,7 +8,6 @@ from collections import Counter, defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-import joblib
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import balanced_accuracy_score
@@ -16,6 +15,7 @@ from sklearn.model_selection import StratifiedGroupKFold
 
 from core import (LABELS, WINDOW, STRIDE, FEATURE_VERSION, CONFIDENCE, IDLE_CONFIDENCE, STREAK,
                   evaluate, load_trial, recordings, split_training_trials)
+from model_format import save_bundle
 
 MAX_WINDOWS_PER_RECORDING = 8
 PARAMETERS = (
@@ -73,7 +73,10 @@ def train_protected(root):
         settings=list(PARAMETERS),max_windows=MAX_WINDOWS_PER_RECORDING,feature_version=FEATURE_VERSION,
         n_estimators=300,max_samples=.8,weights="none"),sort_keys=True).encode()).hexdigest()
     pointer=root/"latest_model.txt"
+    legacy_pointer=False
     if pointer.exists():
+        legacy_pointer=Path(pointer.read_text(encoding="utf-8").strip()).suffix.lower() in (".joblib",".pkl",".pickle")
+    if pointer.exists() and not legacy_pointer:
         from core import load_latest
         previous=load_latest(root)
         if previous and previous.get("training_fingerprint")==fingerprint:
@@ -125,7 +128,7 @@ def train_protected(root):
         protection_note="No method guarantees absence of overfitting. Whole acquisition blocks stay together; tree depth and leaf size are constrained; hyperparameters use fitting-data CV only. Previously inspected validation and earlier diagnostic tests are development evidence.")
     bundle["validation"]=evaluate(bundle,validation)
     folder=root/"models"/bundle["model_id"];folder.mkdir(parents=True)
-    joblib.dump(bundle,folder/"forest.joblib")
+    save_bundle(folder/"forest.npz",bundle)
     (folder/"validation.json").write_text(json.dumps({k:v for k,v in bundle.items() if k!="model"},indent=2),encoding="utf-8")
     for m in metas:
         if m.get("split_group"):
@@ -133,7 +136,7 @@ def train_protected(root):
             saved=json.loads(path.read_text(encoding="utf-8"));saved["split_group"]=m["split_group"]
             temporary=path.with_suffix(".json.tmp")
             temporary.write_text(json.dumps(saved,indent=2),encoding="utf-8");temporary.replace(path)
-    pointer.write_text(str(folder/"forest.joblib"),encoding="utf-8")
+    pointer.write_text((folder.relative_to(root)/"forest.npz").as_posix(),encoding="utf-8")
     return bundle
 
 
