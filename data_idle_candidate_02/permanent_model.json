@@ -1,0 +1,10 @@
+{
+  "model_id": "464a0561ec1a48c5811fdcd420acf20e",
+  "model_relative_path": "models/464a0561ec1a48c5811fdcd420acf20e/forest.joblib",
+  "sha256": "159e5445e8d5b945c3a9f65c5b1909d3323a220515e3b4683af961c04986b755",
+  "pinned_utc": "2026-12-11T18:34:44.418138+00:00",
+  "reason": "Published frozen inference model; original sensor recordings and acquisition identifiers are not included.",
+  "class_weights_used": false,
+  "sample_weights_used": false,
+  "validation_recordings": 77
+}
