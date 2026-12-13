@@ -153,6 +153,3 @@ models are intentionally not loaded.
   of the standard Windows Python installation.
 - **Hardware and firmware:** required for live sensing, but maintained outside
   this repository.
-- **License:** no open-source license is currently included. Do not assume
-  permission to redistribute or reuse the code; contact the author for
-  permission.
